@@ -31,6 +31,9 @@ type OTPRequest struct {
 	// Authentication template to use (official numbers).
 	Template string         `json:"template,omitempty"`
 	Metadata map[string]any `json:"metadata,omitempty"`
+	// Yours, 1 to 255 characters such as an order number. For 24 hours, the same
+	// request with the same key is done once.
+	IdempotencyKey string `json:"-"`
 }
 
 // OTPCode is a code sent. Give its ID to Verify with the code typed.
@@ -56,7 +59,7 @@ type OTPResult struct {
 // Send sends a code.
 func (o *OTP) Send(ctx context.Context, code OTPRequest) (*OTPCode, error) {
 	var sent OTPCode
-	if err := o.client.Request(ctx, http.MethodPost, "/otp/send", code, &sent); err != nil {
+	if err := o.client.RequestWithKey(ctx, code.IdempotencyKey, http.MethodPost, "/otp/send", code, &sent); err != nil {
 		return nil, err
 	}
 	return &sent, nil
@@ -88,6 +91,9 @@ type PaymentLinkRequest struct {
 	// Creates the link without sending it.
 	DoNotSend bool           `json:"-"`
 	Metadata  map[string]any `json:"metadata,omitempty"`
+	// Yours, 1 to 255 characters such as an order number. For 24 hours, the same
+	// request with the same key is done once.
+	IdempotencyKey string `json:"-"`
 }
 
 // PaymentLink is a mobile money link.
@@ -123,7 +129,7 @@ func (p *PaymentLinks) Create(ctx context.Context, link PaymentLinkRequest) (*Pa
 		body.Send = new(bool)
 	}
 	var created PaymentLink
-	if err := p.client.Request(ctx, http.MethodPost, "/payment-links", body, &created); err != nil {
+	if err := p.client.RequestWithKey(ctx, link.IdempotencyKey, http.MethodPost, "/payment-links", body, &created); err != nil {
 		return nil, err
 	}
 	return &created, nil

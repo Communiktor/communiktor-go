@@ -160,10 +160,28 @@ if errors.As(err, &refused) {
 | 401 | Wrong key or number, or no active subscription. |
 | 402 | Not enough message credit. |
 | 404 | Not found, or already sent. |
-| 422 | A value is missing or wrong. |
+| 409 | The first request with the same key is still running: wait, then send it again. |
+| 422 | A value is missing or wrong, or the key was used for something else. |
 | 429, 503 | Too many requests, or too busy: wait, then send it again. |
 
-The library never sends a request again by itself, so a message cannot leave twice. If you want to, look at `refused.Uncertain` first: when it is true, the message may have left without us knowing; when it is false, nothing left.
+The library never sends a request again by itself. When the answer is lost, look at `refused.Uncertain`: when it is true, the message may have left without us knowing; when it is false, nothing left.
+
+### Send it again without sending it twice
+
+Give the message a key of yours, 1 to 255 characters. For 24 hours, the same message with the same key leaves once, so you can send it again after a lost answer:
+
+```go
+ready := communiktor.TextMessage{Receiver: "237690000000", Text: "Order 1024 is ready.", IdempotencyKey: "order-1024-ready"}
+
+_, err := wa.Messages.Text(ctx, ready)
+var refused *communiktor.Error
+if errors.As(err, &refused) && refused.Uncertain {
+	time.Sleep(2 * time.Second)
+	_, err = wa.Messages.Text(ctx, ready) // if the first one left, nothing more leaves
+}
+```
+
+`OTPRequest` and `PaymentLinkRequest` take one too. Take a new key for each new message: the same one with another content is refused with 422.
 
 ## Also
 

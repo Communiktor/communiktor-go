@@ -18,15 +18,17 @@ type Messages struct{ client *Client }
 //   - Instance: the number that sends, the one of the client by default;
 //   - SendsAt: sends later;
 //   - ReplyTo: the message this one answers, the id of a received or of a sent one;
-//   - Metadata: yours, given back in the webhooks of this message.
+//   - Metadata: yours, given back in the webhooks of this message;
+//   - IdempotencyKey: yours, 1 to 255 characters such as an order number. For 24 hours, the same message with the same key leaves once.
 type TextMessage struct {
-	Receiver string         `json:"receiver"`
-	Text     string         `json:"text"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Receiver       string         `json:"receiver"`
+	Text           string         `json:"text"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // TemplateMessage is a template approved by Meta. Official numbers only: the
@@ -44,11 +46,12 @@ type TemplateMessage struct {
 	Buttons []Button `json:"buttons,omitempty"`
 	// Instead of the variables, the header and the buttons: a value for each of the
 	// Fields of the template, by its key.
-	Values   map[string]string `json:"values,omitempty"`
-	Instance string            `json:"instance"`
-	SendsAt  time.Time         `json:"sendsAt,omitzero"`
-	ReplyTo  string            `json:"replyTo,omitempty"`
-	Metadata map[string]any    `json:"metadata,omitempty"`
+	Values         map[string]string `json:"values,omitempty"`
+	Instance       string            `json:"instance"`
+	SendsAt        time.Time         `json:"sendsAt,omitzero"`
+	ReplyTo        string            `json:"replyTo,omitempty"`
+	Metadata       map[string]any    `json:"metadata,omitempty"`
+	IdempotencyKey string            `json:"-"`
 }
 
 // Header of a template.
@@ -70,12 +73,13 @@ type ImageMessage struct {
 	URL      string `json:"url"`
 	Caption  string `json:"caption,omitempty"`
 	// The receiver can open it only once.
-	ViewOnce bool           `json:"viewOnce,omitempty"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	ViewOnce       bool           `json:"viewOnce,omitempty"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // VideoMessage sends the video at URL.
@@ -86,13 +90,14 @@ type VideoMessage struct {
 	// Plays in a loop, without sound.
 	AsGIF bool `json:"asGif,omitempty"`
 	// Round video note.
-	AsNote   bool           `json:"asNote,omitempty"`
-	ViewOnce bool           `json:"viewOnce,omitempty"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	AsNote         bool           `json:"asNote,omitempty"`
+	ViewOnce       bool           `json:"viewOnce,omitempty"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // AudioMessage sends the audio at URL.
@@ -100,13 +105,14 @@ type AudioMessage struct {
 	Receiver string `json:"receiver"`
 	URL      string `json:"url"`
 	// Voice note.
-	AsNote   bool           `json:"asNote,omitempty"`
-	ViewOnce bool           `json:"viewOnce,omitempty"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	AsNote         bool           `json:"asNote,omitempty"`
+	ViewOnce       bool           `json:"viewOnce,omitempty"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // DocumentMessage sends the file at URL.
@@ -114,25 +120,27 @@ type DocumentMessage struct {
 	Receiver string `json:"receiver"`
 	URL      string `json:"url"`
 	// Name shown to the receiver.
-	Filename string         `json:"filename,omitempty"`
-	Caption  string         `json:"caption,omitempty"`
-	ViewOnce bool           `json:"viewOnce,omitempty"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Filename       string         `json:"filename,omitempty"`
+	Caption        string         `json:"caption,omitempty"`
+	ViewOnce       bool           `json:"viewOnce,omitempty"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // LocationMessage sends a place on the map.
 type LocationMessage struct {
-	Receiver string         `json:"receiver"`
-	Location Location       `json:"location"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Receiver       string         `json:"receiver"`
+	Location       Location       `json:"location"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // Location is a place on the map.
@@ -148,12 +156,13 @@ type ContactMessage struct {
 	Receiver string      `json:"receiver"`
 	Contact  ContactCard `json:"contact"`
 	// Shown on the message. Default: the full name of the contact.
-	Name     string         `json:"name"`
-	Instance string         `json:"instance"`
-	SendsAt  time.Time      `json:"sendsAt,omitzero"`
-	ReplyTo  string         `json:"replyTo,omitempty"`
-	Group    bool           `json:"group,omitempty"`
-	Metadata map[string]any `json:"metadata,omitempty"`
+	Name           string         `json:"name"`
+	Instance       string         `json:"instance"`
+	SendsAt        time.Time      `json:"sendsAt,omitzero"`
+	ReplyTo        string         `json:"replyTo,omitempty"`
+	Group          bool           `json:"group,omitempty"`
+	Metadata       map[string]any `json:"metadata,omitempty"`
+	IdempotencyKey string         `json:"-"`
 }
 
 // ContactCard is what a contact card holds.
@@ -169,14 +178,14 @@ type ContactCard struct {
 	Note         string `json:"note,omitempty"`
 }
 
-func (m *Messages) send(ctx context.Context, kind string, instance *string, message any) (string, error) {
+func (m *Messages) send(ctx context.Context, kind string, instance *string, key string, message any) (string, error) {
 	if err := m.client.fill(instance); err != nil {
 		return "", err
 	}
 	var sent struct {
 		Message string `json:"message"`
 	}
-	if err := m.client.Request(ctx, http.MethodPost, "/messages/"+kind, message, &sent); err != nil {
+	if err := m.client.RequestWithKey(ctx, key, http.MethodPost, "/messages/"+kind, message, &sent); err != nil {
 		return "", err
 	}
 	if sent.Message == "" {
@@ -187,37 +196,37 @@ func (m *Messages) send(ctx context.Context, kind string, instance *string, mess
 
 // Text sends a text.
 func (m *Messages) Text(ctx context.Context, message TextMessage) (string, error) {
-	return m.send(ctx, "text", &message.Instance, &message)
+	return m.send(ctx, "text", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Template sends a template approved by Meta, from an official number.
 func (m *Messages) Template(ctx context.Context, message TemplateMessage) (string, error) {
-	return m.send(ctx, "template", &message.Instance, &message)
+	return m.send(ctx, "template", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Image sends an image.
 func (m *Messages) Image(ctx context.Context, message ImageMessage) (string, error) {
-	return m.send(ctx, "image", &message.Instance, &message)
+	return m.send(ctx, "image", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Video sends a video.
 func (m *Messages) Video(ctx context.Context, message VideoMessage) (string, error) {
-	return m.send(ctx, "video", &message.Instance, &message)
+	return m.send(ctx, "video", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Audio sends an audio file or a voice note.
 func (m *Messages) Audio(ctx context.Context, message AudioMessage) (string, error) {
-	return m.send(ctx, "audio", &message.Instance, &message)
+	return m.send(ctx, "audio", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Document sends a file.
 func (m *Messages) Document(ctx context.Context, message DocumentMessage) (string, error) {
-	return m.send(ctx, "document", &message.Instance, &message)
+	return m.send(ctx, "document", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Location sends a place on the map.
 func (m *Messages) Location(ctx context.Context, message LocationMessage) (string, error) {
-	return m.send(ctx, "location", &message.Instance, &message)
+	return m.send(ctx, "location", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Contact sends a contact card.
@@ -225,7 +234,7 @@ func (m *Messages) Contact(ctx context.Context, message ContactMessage) (string,
 	if message.Name == "" {
 		message.Name = message.Contact.Fullname
 	}
-	return m.send(ctx, "vcard", &message.Instance, &message)
+	return m.send(ctx, "vcard", &message.Instance, message.IdempotencyKey, &message)
 }
 
 // Cancel cancels a scheduled message. Refused with 404 once it left.

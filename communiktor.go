@@ -21,7 +21,7 @@ import (
 )
 
 // Version of this library.
-const Version = "1.0.0"
+const Version = "1.1.0"
 
 // Client calls the Communiktor API. It can be used by several goroutines.
 type Client struct {
@@ -87,11 +87,13 @@ func (c Client) Format(state fmt.State, _ rune) {
 type Error struct {
 	// Status of the HTTP answer, 0 when there was none: 400 refused (Message
 	// says why), 401 wrong key or number, 402 not enough credit, 404 not found,
-	// 422 a value is missing or wrong, 429 too many requests.
+	// 409 the first request with this key is still running, 422 a value is
+	// missing or wrong, 429 too many requests.
 	Status  int
 	Message string
 	// Uncertain is true when the request may have been taken all the same:
-	// check before you send it again. When false, nothing was done.
+	// check before you send it again, or send it again with the same
+	// IdempotencyKey. When false, nothing was done.
 	Uncertain bool
 	cause     error
 }
@@ -106,15 +108,25 @@ func (e *Error) Unwrap() error { return e.cause }
 //
 // A call is never repeated by itself: a message could leave twice.
 func (c *Client) Request(ctx context.Context, method, path string, values, out any) error {
+	return c.RequestWithKey(ctx, "", method, path, values, out)
+}
+
+// RequestWithKey is Request with an idempotency key of yours, 1 to 255
+// characters such as an order number. For 24 hours, the same request with the
+// same key is done once, and gives the first answer again.
+func (c *Client) RequestWithKey(ctx context.Context, key, method, path string, values, out any) error {
 	if c.apiKey == "" {
 		return &Error{Message: "give your API key to New"}
 	}
-	if strings.ContainsFunc(c.apiKey, func(r rune) bool { return r < ' ' || r > '~' }) {
+	if strings.ContainsFunc(c.apiKey, notForHeader) {
 		return &Error{Message: "this API key holds a line break or another character that no key has"}
 	}
 	if !strings.HasPrefix(path, "/") {
 		// Anything else could name another host, and give it the key: "@other.com".
 		return &Error{Message: `a path starts with "/", such as /account`}
+	}
+	if len(key) > 255 || strings.ContainsFunc(key, notForHeader) {
+		return &Error{Message: "an idempotency key has 1 to 255 characters, without accents: an order number or a UUID for example"}
 	}
 	address := c.baseURL + path
 	var body io.Reader
@@ -136,6 +148,9 @@ func (c *Client) Request(ctx context.Context, method, path string, values, out a
 	request.Header.Set("X-API-KEY", c.apiKey)
 	if body != nil {
 		request.Header.Set("Content-Type", "application/json")
+	}
+	if key != "" {
+		request.Header.Set("Idempotency-Key", key)
 	}
 
 	response, err := c.http.Do(request)
@@ -159,7 +174,7 @@ func (c *Client) Request(ctx context.Context, method, path string, values, out a
 		}
 		// A 503 comes before anything is done; the other failures of a server can come after.
 		s := response.StatusCode
-		return &Error{Status: s, Message: answer.Message, Uncertain: s < 400 || s == 408 || (s >= 500 && s != 503)}
+		return &Error{Status: s, Message: answer.Message, Uncertain: s < 400 || s == 408 || s == 409 || (s >= 500 && s != 503)}
 	}
 	if out == nil {
 		return nil
@@ -169,6 +184,9 @@ func (c *Client) Request(ctx context.Context, method, path string, values, out a
 	}
 	return nil
 }
+
+// notForHeader tells the characters that a header cannot hold: line breaks, accents...
+func notForHeader(r rune) bool { return r < ' ' || r > '~' }
 
 func noAnswer(err error, uncertain bool) *Error {
 	said := "Communiktor could not be reached: "

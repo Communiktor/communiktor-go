@@ -293,3 +293,70 @@ func TestReadsTheReceivedMessagesPageAfterPage(t *testing.T) {
 		same(t, status(err), 401)
 	}
 }
+
+func TestAKeyGoesInAHeaderForAllThatIsSent(t *testing.T) {
+	answers := make([]answer, 12)
+	for i := range answers {
+		answers[i] = sent
+	}
+	client, calls := api(t, answers...)
+	ctx, key := t.Context(), "order 1024"
+	for _, send := range []func() (string, error){
+		func() (string, error) { return client.Messages.Text(ctx, TextMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Template(ctx, TemplateMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Image(ctx, ImageMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Video(ctx, VideoMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Audio(ctx, AudioMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Document(ctx, DocumentMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Location(ctx, LocationMessage{IdempotencyKey: key}) },
+		func() (string, error) { return client.Messages.Contact(ctx, ContactMessage{IdempotencyKey: key}) },
+		func() (string, error) {
+			_, err := client.OTP.Send(ctx, OTPRequest{IdempotencyKey: key})
+			return "", err
+		},
+		func() (string, error) {
+			_, err := client.PaymentLinks.Create(ctx, PaymentLinkRequest{IdempotencyKey: key})
+			return "", err
+		},
+		func() (string, error) {
+			return "", client.RequestWithKey(ctx, key, http.MethodPost, "/messages/text", map[string]any{}, nil)
+		},
+	} {
+		if _, err := send(); err != nil {
+			t.Error(err)
+		}
+	}
+	same(t, len(*calls), 11)
+	for _, call := range *calls {
+		same(t, call.request.Header.Get("Idempotency-Key"), key)
+		for name := range call.body {
+			if strings.EqualFold(name, "idempotencyKey") {
+				t.Errorf("%s holds the key in its body", call.request.URL.Path)
+			}
+		}
+	}
+
+	_, err := client.Messages.Text(ctx, TextMessage{Receiver: "1", Text: "Hello"})
+	same(t, []any{err, (*calls)[11].request.Header.Values("Idempotency-Key")}, []any{nil, []string(nil)})
+}
+
+func TestAKeyThatCannotBeSentIsRefusedBeforeCalling(t *testing.T) {
+	client, calls := api(t)
+	for _, key := range []string{"commandé", "a\r\nX-Other: 1", "a\n", strings.Repeat("a", 256)} {
+		_, err := client.Messages.Text(t.Context(), TextMessage{Receiver: "1", Text: "Hello", IdempotencyKey: key})
+		var refused *Error
+		if !errors.As(err, &refused) || refused.Uncertain || !strings.Contains(refused.Message, "1 to 255") {
+			t.Errorf("%q: %v", key, err)
+		}
+	}
+	same(t, len(*calls), 0)
+}
+
+func TestTheFirstRequestWithAKeyCanStillBeRunning(t *testing.T) {
+	client, _ := api(t, refusal(409, "Still running"))
+	_, err := client.Messages.Text(t.Context(), TextMessage{Receiver: "1", Text: "Hello", IdempotencyKey: "a"})
+	var refused *Error
+	if !errors.As(err, &refused) || refused.Status != 409 || !refused.Uncertain {
+		t.Errorf("%#v", err)
+	}
+}
