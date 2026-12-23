@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -96,6 +98,64 @@ func TestSaysWhatIsMissingBeforeCalling(t *testing.T) {
 	}
 }
 
+func TestARedirectIsNotFollowed(t *testing.T) {
+	var taken atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { taken.Add(1) }))
+	defer other.Close()
+	var server *httptest.Server
+	server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/files" {
+			_, _ = io.WriteString(w, `{"success":true,"data":{"url":"x","expiresAt":"2026-12-30T10:00:00Z","upload":{"url":"`+server.URL+`/put"}}}`)
+			return
+		}
+		w.Header().Set("Location", other.URL+"/taken")
+		w.WriteHeader(http.StatusTemporaryRedirect)
+		_, _ = io.WriteString(w, `{"success":true}`)
+	}))
+	defer server.Close()
+	mine := &http.Client{}
+	for _, client := range []*Client{
+		New("key", WithInstance("SHOP"), WithBaseURL(server.URL)),
+		New("key", WithInstance("SHOP"), WithBaseURL(server.URL), WithHTTPClient(mine)),
+	} {
+		_, err := client.Account(t.Context())
+		same(t, status(err), 307)
+		_, err = client.Messages.Text(t.Context(), TextMessage{Receiver: "1", Text: "Hello"})
+		same(t, status(err), 307)
+		_, err = client.Files.Upload(t.Context(), "a.pdf", []byte("abc"))
+		same(t, status(err), 307)
+	}
+	same(t, taken.Load(), int32(0))
+	same(t, mine.CheckRedirect == nil, true) // the client given stays as it was
+}
+
+func TestAPathCannotNameAnotherHost(t *testing.T) {
+	client, calls := api(t)
+	for _, path := range []string{"@other.test/x", ".other.test/x", ":1@other.test/x", "account", ""} {
+		var refused *Error
+		if err := client.Request(t.Context(), "GET", path, nil, nil); !errors.As(err, &refused) || refused.Status != 0 || refused.Uncertain || !strings.Contains(err.Error(), `starts with "/"`) {
+			t.Error(path, err)
+		}
+	}
+	same(t, len(*calls), 0)
+}
+
+func TestTheKeyIsNeverShown(t *testing.T) {
+	client := New("secret-key", WithInstance("SHOP"), WithBaseURL("http://127.0.0.1:1"))
+	_, err := client.Account(t.Context())
+	raw, _ := json.Marshal(client)
+	shown := fmt.Sprintf("%v %+v %#v %s %q %d %v %+v %#v %v", client, client, client, client, client, client, *client, *client, client.Messages, err) + string(raw)
+	if strings.Contains(shown, "secret-key") || !strings.Contains(shown, "SHOP") {
+		t.Error(shown)
+	}
+	for _, key := range []string{"secret-key\r\nX-Other: 1", "secret-key\n", "secret-kéy"} {
+		var refused *Error
+		if _, err := New(key).Account(t.Context()); !errors.As(err, &refused) || refused.Uncertain || strings.Contains(err.Error(), "secret-k") {
+			t.Error(err)
+		}
+	}
+}
+
 func TestLinksAreSentUnlessAskedNotTo(t *testing.T) {
 	client, calls := api(t, answer{status: 200, data: map[string]any{"link": "l-1", "paidAt": nil}}, answer{status: 200, data: map[string]any{}})
 	link, err := client.PaymentLinks.Create(t.Context(), PaymentLinkRequest{Amount: 15000, Description: "2 chargers"})
@@ -130,9 +190,9 @@ func TestAnAnswerWithoutAnIdentifierIsAnErrorThatSaysSo(t *testing.T) {
 }
 
 func TestASendWithoutAnAnswerIsNotRepeated(t *testing.T) {
-	calls := 0
+	var calls atomic.Int32
 	server := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		calls++
+		calls.Add(1)
 		_, _ = io.Copy(io.Discard, r.Body)
 		<-r.Context().Done()
 	}))
@@ -147,7 +207,7 @@ func TestASendWithoutAnAnswerIsNotRepeated(t *testing.T) {
 	if _, err = New("key", WithBaseURL("http://127.0.0.1:1")).Account(t.Context()); !errors.As(err, &lost) || lost.Uncertain {
 		t.Error(err)
 	}
-	same(t, calls, 1)
+	same(t, calls.Load(), int32(1))
 }
 
 func TestHandsOverAFileAndGivesItsLink(t *testing.T) {

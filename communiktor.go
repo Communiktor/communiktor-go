@@ -48,6 +48,7 @@ type Option func(*Client)
 func WithInstance(instance string) Option { return func(c *Client) { c.instance = instance } }
 
 // WithHTTPClient replaces the HTTP client, which waits 30 seconds for an answer.
+// It is copied, and the copy follows no redirect.
 func WithHTTPClient(client *http.Client) Option { return func(c *Client) { c.http = client } }
 
 // WithBaseURL changes the address of the API, for your tests.
@@ -61,6 +62,10 @@ func New(apiKey string, options ...Option) *Client {
 	for _, option := range options {
 		option(c)
 	}
+	// A redirect is not followed: the key and the message would go to another host.
+	own := *c.http
+	own.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	c.http = &own
 	c.Messages = &Messages{c}
 	c.Files = &Files{c}
 	c.OTP = &OTP{c}
@@ -71,6 +76,11 @@ func New(apiKey string, options ...Option) *Client {
 	c.Groups = &Groups{c}
 	c.Webhooks = &Webhooks{c}
 	return c
+}
+
+// Format keeps the API key out of what is printed and logged.
+func (c Client) Format(state fmt.State, _ rune) {
+	_, _ = fmt.Fprintf(state, "communiktor.Client{instance: %q, baseURL: %q}", c.instance, c.baseURL)
 }
 
 // Error is what the API refused, or no answer at all.
@@ -90,14 +100,21 @@ func (e *Error) Error() string { return "communiktor: " + e.Message }
 
 func (e *Error) Unwrap() error { return e.cause }
 
-// Request makes any call of the API, for what has no method here yet. The
-// values are the body of a POST, or a url.Values otherwise. The "data" of the
-// answer is read into out, which can be nil.
+// Request makes any call of the API, for what has no method here yet. The path
+// starts with "/". The values are the body of a POST, or a url.Values
+// otherwise. The "data" of the answer is read into out, which can be nil.
 //
 // A call is never repeated by itself: a message could leave twice.
 func (c *Client) Request(ctx context.Context, method, path string, values, out any) error {
 	if c.apiKey == "" {
 		return &Error{Message: "give your API key to New"}
+	}
+	if strings.ContainsFunc(c.apiKey, func(r rune) bool { return r < ' ' || r > '~' }) {
+		return &Error{Message: "this API key holds a line break or another character that no key has"}
+	}
+	if !strings.HasPrefix(path, "/") {
+		// Anything else could name another host, and give it the key: "@other.com".
+		return &Error{Message: `a path starts with "/", such as /account`}
 	}
 	address := c.baseURL + path
 	var body io.Reader
@@ -136,7 +153,7 @@ func (c *Client) Request(ctx context.Context, method, path string, values, out a
 		Data    json.RawMessage `json:"data"`
 	}
 	// An answer that is not JSON does not come from the API: a proxy on the way.
-	if json.Unmarshal(raw, &answer) != nil || response.StatusCode >= 400 || !answer.Success {
+	if json.Unmarshal(raw, &answer) != nil || response.StatusCode < 200 || response.StatusCode > 299 || !answer.Success {
 		if answer.Message == "" {
 			answer.Message = fmt.Sprintf("Communiktor answered %d.", response.StatusCode)
 		}

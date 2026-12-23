@@ -89,6 +89,7 @@ When your users choose the template, show one input for each of its `Fields`, th
 
 ```go
 code, err := wa.OTP.Send(ctx, communiktor.OTPRequest{Receiver: "237690000000", Length: 6})
+// Keep code.ID in the session of the visitor, with the number.
 
 result, err := wa.OTP.Verify(ctx, code.ID, "482913")
 if err == nil && result.Verified {
@@ -97,6 +98,8 @@ if err == nil && result.Verified {
 ```
 
 The code leaves from Communiktor's number. Add `Instance` to send it from yours. A wrong code is not an error: look at `Verified`.
+
+Keep the identifier of the code on your server with the number it was sent to, in the session for example, and never take them from the browser: someone could confirm their own number and claim another.
 
 ## Payment links
 

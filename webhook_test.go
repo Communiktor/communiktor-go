@@ -43,6 +43,8 @@ func TestRefusesAnyOther(t *testing.T) {
 		"too old":        {body, sign(body, now.Add(-6*time.Minute), secret), secret},
 		"not signed":     {body, "", secret},
 		"badly written":  {body, sign(body, now, secret) + "\n", secret},
+		"16 digits":      {body, "t=" + strings.Repeat("9", 16) + ",v1=" + strings.Repeat("0", 64), secret},
+		"400 digits":     {body, "t=" + strings.Repeat("9", 400) + ",v1=" + strings.Repeat("0", 64), secret},
 		"no secret set":  {body, sign(body, now, ""), ""},
 	} {
 		if _, err := VerifyWebhook([]byte(c[0]), c[1], c[2]); !errors.Is(err, ErrSignature) {
